@@ -1,0 +1,38 @@
+name: Crash or problem / Crash ou problème
+description: Send us your crash report / Envoyez-nous votre rapport de crash
+labels: [crash]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We are sorry the game crashed. Send us the report and we will fix the issue within 24 hours.
+        *Nous sommes désolés. Envoyez-nous le rapport et nous réglerons le souci sous 24 h.*
+  - type: textarea
+    id: report
+    attributes:
+      label: Crash report / Rapport de crash
+      description: >-
+        INSTALL.cmd > 2, then drop the .txt file here. Read it first: issues are public.
+        / INSTALL.cmd > 2, puis déposez le fichier .txt ici. Relisez-le d'abord : cette page est publique.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing? / Que faisiez-vous ?
+    validations:
+      required: true
+  - type: dropdown
+    id: teleport
+    attributes:
+      label: Did you teleport with a mod menu? / Avez-vous utilisé la téléportation d'un mod menu ?
+      options: ["No / Non", "Yes / Oui"]
+    validations:
+      required: true
+  - type: dropdown
+    id: vise
+    attributes:
+      label: VISE
+      options: ["0.9.9", "1.2.0", "Other / Autre"]
+    validations:
+      required: true
