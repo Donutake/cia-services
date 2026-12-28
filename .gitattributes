@@ -1,0 +1,2 @@
+# Hashes in manifest.json cover exact bytes: never convert line endings.
+source/** -text
