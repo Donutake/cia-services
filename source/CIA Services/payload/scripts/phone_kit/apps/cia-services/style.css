@@ -1,0 +1,94 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--pk-bg:#040c20;--pk-surface:#182c40;--pk-focus:#f7ce77;--pk-radius:9px;--navy:#040c20;--panel:#0d2044;--border:#203759;--white:#f4f7fb;--muted:#a8bad7;--gold:#ffce45;--mint:#9ae3b5;font:14px/1.26 Arial,sans-serif}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--navy);color:var(--white)}
+#shop{height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--navy)}
+header{display:flex;align-items:center;gap:8px;flex:none;padding:9px 11px;background:#050e24;border-bottom:1px solid #31495f;min-height:53px}
+.seal{width:37px;height:37px;border-radius:50%;object-fit:contain;flex:none}
+.brand{flex:1;min-width:0;display:grid;gap:1px}
+.brand strong{font-size:17px;font-weight:800;letter-spacing:1.9px}
+.brand span{font-size:9px;color:var(--gold);font-weight:bold;letter-spacing:.7px;white-space:nowrap}
+.bank{flex:none;text-align:right}.bank small{font-size:10px;color:var(--muted);display:block}.bank strong{display:block;font-size:15px;font-weight:bold;white-space:nowrap}
+.screen{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:9px;padding:10px 11px;scrollbar-width:thin;scrollbar-color:#658099 transparent}
+h1,h2,p{margin:0}
+h1{font-size:21px;line-height:1.12;letter-spacing:-.4px}
+h2{font-size:17px;line-height:1.16}
+.heading{display:grid;gap:3px;flex:none}
+.heading p{color:var(--muted);font-size:12px}
+button{color:inherit;font:inherit;min-width:0;width:auto;cursor:pointer;background:var(--panel);border:1px solid var(--border);border-radius:8px;position:relative;text-align:left;padding:0;flex:none}
+button.pk-focus,button:focus-visible,button.lm-focus{outline:3px solid var(--gold)!important;outline-offset:-3px!important;box-shadow:none!important}
+button:disabled{opacity:.52}
+.photo{background:#e2e5e3;overflow:hidden;position:relative;width:100%;min-height:0}
+.photo img{width:100%;height:100%;object-fit:contain;display:block}
+.order-entry{display:flex;align-items:center;gap:8px;padding:7px 9px;width:100%;min-height:42px}
+.support-note{display:grid;gap:4px;flex:none;padding:9px 10px;border-radius:8px;background:#10254b;border:1px solid var(--gold);font-size:12px;line-height:1.35}
+.support-note strong{color:var(--gold);font-size:13px}
+.order-entry div{flex:1;min-width:0}
+.order-entry strong,.order-entry small{display:block}
+.order-entry strong{font-size:13px}
+.order-entry small{color:var(--muted);font-size:11px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chevron{font-size:21px;color:var(--gold)}
+footer{flex:none;padding:5px 11px 6px;color:#a8bad7;font-size:11px;border-top:1px solid #263d50;background:#050e24}
+footer[hidden]{display:none}
+.confirm .hero{border-radius:8px;flex:1;min-height:100px;max-height:34vh}
+.confirmation-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px;display:grid;gap:4px;flex:none}
+.kind-label{font-size:11px;letter-spacing:.3px;color:var(--muted);font-weight:bold}
+.total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #35516c;margin-top:3px;padding-top:8px;color:var(--muted);font-size:13px}
+.total strong{font-size:27px;color:var(--gold);line-height:1}
+.confirm-actions,.order-actions{display:flex;flex-direction:column;gap:7px;margin-top:auto;flex:none}
+.action,.secondary{width:100%;padding:10px 7px;text-align:center;min-height:38px;font-size:13px;font-weight:bold;display:block;flex:none}
+.action{color:#102031;background:var(--gold);border-color:var(--gold)}
+.action.pk-focus,.action.lm-focus,.action:focus-visible{outline:3px solid #fff!important;outline-offset:-4px!important}
+.secondary{background:#10254b;color:var(--white)}
+.replace-note{font-size:12px;color:#f0d7a0;line-height:1.3;border-left:2px solid var(--gold);padding:3px 7px}
+.order-body{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+.rental-photo{height:clamp(76px,20vh,146px);flex:none;border-radius:8px}
+.order-card{border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:10px;display:grid;gap:7px;flex:none}
+.state{display:block;font-size:12px;color:var(--gold);font-weight:bold;margin-top:4px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.stat{padding:7px;background:#081630;border:1px solid #304d66;border-radius:6px;display:grid;gap:3px}
+.stat span{font-size:10px;color:var(--muted)}
+.stat strong{font-size:15px;line-height:1.16}
+.marker-status{color:var(--mint);font-size:12px;font-weight:bold}
+.message{font-size:12px;line-height:1.32;overflow-wrap:anywhere;color:var(--muted)}
+.message.empty{padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+.error{color:#ffb8a4;font-size:12px}
+.instruction,.cooldown-count{font-size:12px;color:var(--muted);line-height:1.3}
+.cooldown-count{text-align:center;font-weight:bold}
+
+header{background:#041437;border-color:#1a3766;padding:8px 12px;min-height:48px}
+.seal{width:33px;height:33px}.brand strong{letter-spacing:-.3px;font-size:16px;white-space:nowrap}
+.bank small{font-size:10px}.bank strong{color:#fff;font-size:14px}
+.home{gap:7px;padding:8px 10px 9px;scrollbar-width:none}
+.home::-webkit-scrollbar{display:none}
+.order-entry{background:#09255a;border-color:#1e427c;border-radius:10px;min-height:44px;padding:7px 11px}
+.order-entry div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.order-entry strong{white-space:nowrap}.order-entry small{font-size:11px;color:#c5d5f1}
+.vehicle-grid{display:grid;grid-template-rows:repeat(7,minmax(52px,1fr));min-height:364px;flex:1}
+.vehicle-card{display:flex;width:100%;align-items:center;gap:10px;padding:5px 8px;background:transparent;border:none;border-bottom:1px solid #182a4a;border-radius:0}
+.vehicle-card:last-child{border-bottom:0}
+.vehicle-card.lm-focus,.vehicle-card.pk-focus,.vehicle-card:focus-visible,.vehicle-card:hover{background:#0b2250;border-radius:8px}
+.vehicle-card .photo{width:clamp(42px,8.4vh,74px);height:100%;max-height:74px;max-width:23%;border-radius:7px;flex:none;background:#d6d9db}
+.vehicle-card .photo img{position:absolute;inset:0;object-fit:contain}
+.vehicle-meta,.card-price{display:flex;align-items:center;gap:7px}
+.vehicle-meta{flex:1;min-width:0;justify-content:space-between}
+.model{display:grid;gap:3px;min-width:0}.model strong{font-size:14px;letter-spacing:-.2px}.model small{font-size:11px;color:var(--muted)}
+.card-price{white-space:nowrap;color:var(--gold);font-size:14px;font-variant-numeric:tabular-nums}
+.card-price .chevron{color:#96acd0;font-size:18px}
+.order-body{min-height:min-content}.order-body.empty-state{justify-content:center;flex:1;gap:18px}
+.empty-state .order-actions{margin-top:0}.empty{display:grid;justify-items:center;gap:9px;text-align:center;padding:10px}
+.empty-icon{width:64px;height:64px;border-radius:50%}.empty .message{font-size:13px}
+.confirm .hero,.rental-photo{background:#d6d9db}
+footer{background:#040c20;border:none;text-align:center;color:#91a5c4}
+@media(max-width:290px){.brand strong{font-size:14px}.card-price .chevron,.bank small{display:none}.vehicle-card{gap:6px;padding:5px}.model strong,.card-price,.bank strong{font-size:12px}.model small{font-size:10px}.vehicle-card .photo{width:42px}.seal{width:27px;height:27px}}
+@media(max-height:500px){.screen{gap:6px;padding:6px 8px}.action,.secondary{padding:7px;min-height:34px}.rental-photo{height:80px}}
+
+.request-error{color:#ffd2bf;background:#371f26;border:1px solid #874b49;border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.35;overflow-wrap:anywhere;flex:none}
+.confirm .request-error ~ .hero{max-height:24vh}
+
+/* Live countdown. Keep catalogue browsable; the payment button is locked. */
+.card-price{display:grid;justify-items:end;gap:3px;flex:none}
+.card-action{font-size:11px;font-weight:bold;color:#a8bad7;white-space:nowrap;line-height:1.15;font-variant-numeric:tabular-nums}
+.vehicle-card.cooling .card-action{color:#f3d16f}
+.rent-submit.cooling:disabled{opacity:1;color:#e5c76d;background:#172b4d;border-color:#53617a;cursor:default;font-variant-numeric:tabular-nums}
+button:disabled.pk-focus,button:disabled.lm-focus,button:disabled:focus-visible{outline:none!important}
+.cooldown-count[hidden]{display:none}

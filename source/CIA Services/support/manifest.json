@@ -1,0 +1,94 @@
+{
+  "release": "1.0.0-rc18",
+  "files": [
+    {
+      "path": "scripts/cia_services.luau",
+      "sha256": "A541EFC312CE4CD1349CF2E406E9E5E1BB6EC7A3316E5735BD97307E1B897D99",
+      "bytes": 53614
+    },
+    {
+      "path": "scripts/lib/cia_services_map_profile.luau",
+      "sha256": "EA150E6116B341EB598DA9A009EE5107625278E8739F8E4DC5FC901FD824C45F",
+      "bytes": 74
+    },
+    {
+      "path": "scripts/lib/cia_services_sites.luau",
+      "sha256": "F639FD5E2E6FFB0912EB079883E962488EC370A6B7D6D8FA52998328061C56F2",
+      "bytes": 2038
+    },
+    {
+      "path": "scripts/media/cia_services/agency.png",
+      "sha256": "D6595DFC2A12516FD7071B485F48138FF36C5F183DA50C2B7B0609C9329B6F40",
+      "bytes": 24194
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/app.js",
+      "sha256": "78E0D68BBB2378AC0F0EDD3E1BD7343AF569E008E38EF1C33E855FA525CA6802",
+      "bytes": 20412
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/app.json",
+      "sha256": "17E6FCF1B67ECFE9BF82B63181D0365CA538896B2EE58E10383877BDAE5E7482",
+      "bytes": 77
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/catalog.js",
+      "sha256": "A90599B4E0DEE198485F7312277646C6C86D4E376FE4BF16DB4B835E869C0D62",
+      "bytes": 1515
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/icon.png",
+      "sha256": "D6595DFC2A12516FD7071B485F48138FF36C5F183DA50C2B7B0609C9329B6F40",
+      "bytes": 24194
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/index.html",
+      "sha256": "CEC4D947734247BC5949B38349F92560F7B92A5A90AD9134E6AA9D874FF91221",
+      "bytes": 285
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/photos/pilot_0.jpg",
+      "sha256": "0E286B2F89343C226B1DFFD58EE3CC92CCC8F3D76611F2C99725FBED3ECE4856",
+      "bytes": 44386
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/photos/pilot_1.jpg",
+      "sha256": "77D63257EA2A085C1D43326CB13A9C1390DE74432238AFE352F2987A1F362768",
+      "bytes": 46618
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/photos/pilot_2.jpg",
+      "sha256": "D23A37F5331CE4F789F7A7A270E0BABC5879A6AC7647A1CAFC14D8E05953BF41",
+      "bytes": 36063
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/photos/pilot_3.jpg",
+      "sha256": "18DFBA4D543152903A3E0647EF93228384A3CF56AC0AD039A0885F8E28997531",
+      "bytes": 39318
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/photos/pilot_4.jpg",
+      "sha256": "924F600C2614996893F9E49B792F7227196D709DB8C11E8D388D29BB8102B557",
+      "bytes": 33273
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/photos/pilot_5.jpg",
+      "sha256": "A43137A676189148AEE52D9230DBEBBB22846C2E6207D119F89FDD520A73C3FA",
+      "bytes": 34004
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/photos/pilot_6.jpg",
+      "sha256": "86B106E43B46C3184E4B178B7936F41C0D07BCA74CD3B37C7AAE3BBE0B923035",
+      "bytes": 37854
+    },
+    {
+      "path": "scripts/phone_kit/apps/cia-services/style.css",
+      "sha256": "94B6C0A6FCAB6C94B0C974FB51CBB620E73BC6A839C2B5BAF15071719D4DEA15",
+      "bytes": 8265
+    }
+  ],
+  "mapOff": {
+    "sha256": "DFCDD1B50E351B9F9A4813451F60D86CDB66FAFEF5E7EC48B1C9F507D0CF3FFB",
+    "bytes": 69
+  }
+}
