@@ -20,7 +20,7 @@ S'il manque VISE ou Phone Kit, l'installateur indique les fichiers manquants, pr
 
 ## Louer
 
-Choisissez un véhicule et confirmez le prix, débité une seule fois. Suivez le repère sur la carte : le véhicule est livré quand vous êtes entre 150 et 180 m et que la place est libre. Attendez 5 minutes entre deux locations. L'application ne modifie jamais votre GPS et reste en anglais.
+Choisissez un véhicule et confirmez le prix, débité une seule fois. Suivez le repère sur la carte : le véhicule est livré quand vous êtes entre 150 et 180 m et que la place est libre. Si la place est prise, le mod en cherche une autre à côté, puis change de point gratuitement après deux essais. Les avions ne sont livrés qu'aux points 01, 06, 14 et 16. Attendez 5 minutes entre deux locations. L'application ne modifie jamais votre GPS et reste en anglais.
 
 ## Si le jeu plante
 

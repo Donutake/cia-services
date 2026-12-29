@@ -24,7 +24,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
 async function run(raw,initialOrder,refusal){
  root=new Node('main');active=null;
  const events={},handlers={};let mapMode="standard";let rentals=0,returns=0,gps=0,closed=false,revision=0,order=initialOrder?{...initialOrder,token:1,canOrder:true,canEnd:true}:null,cooldown=0,attempt=0;
- const doc={documentElement:new Node('html'),getElementById:()=>root,createElement:t=>new Node(t),get activeElement(){return active}};
+ const doc={documentElement:new Node('html'),getElementById:id=>id==='shop'?root:null,createElement:t=>new Node(t),get activeElement(){return active}};
  function response(){return {mapMode,revision,state:'ok',order,canOrder:!order||order.canOrder!==false,bank:100000,cooldown,locked:false,message:order?.site?'Pickup reserved.':''}}
  const phone={version:raw?'0.3.0':'0.2.0',log(){},on(n,f){handlers[n]=f},close(){closed=true},async call(fn,...args){
   if(fn==='money.get')return {bank:100000};
@@ -102,7 +102,7 @@ async function testCooldown(old,raw){
  root=new Node('main');active=null;
  let time=1000000,tick,requests=0,revision=1;
  const handlers={},order=old?{id:'rhino',name:'Hauners Rhino Tank',phase:'active',paid:true,price:5000,site:'Point 05',canOrder:true,canEnd:true,token:1,marker:true}:null;
- const doc={documentElement:new Node('html'),getElementById:()=>root,createElement:t=>new Node(t),get activeElement(){return active}};
+ const doc={documentElement:new Node('html'),getElementById:id=>id==='shop'?root:null,createElement:t=>new Node(t),get activeElement(){return active}};
  let cooldown=300;
  const phone={version:raw?'0.3.0':'0.2.0',on(n,f){handlers[n]=f},log(){},async call(fn,...a){
   if(fn==='money.get')return {bank:80000};
@@ -123,4 +123,18 @@ async function testCooldown(old,raw){
  cooldown=0;time+=1000;tick();await flush();const unlocked=key('pay');assert(!unlocked.disabled&&unlocked.textContent.includes('Rent for'));
  unlocked.click();await flush();assert.equal(requests,1);
 }
-(async()=>{await testCooldown(false,true);await testCooldown(true,false);await run(true);await run(false);const old={id:'rhino',name:'Hauners Rhino Tank',phase:'active',paid:true,price:5000,site:'Point 09',canOrder:true,canEnd:true,token:1,marker:true};await run(true,old);await run(false,old,'seated');await run(true,old,'transport');console.log('OK live 05:00 countdown, disabled confirmation, automatic unlock, English catalogue, euro labels, two confirmations, read-only location, new rental warning, End rental without deletion, no duplicate charge (raw/SDK)')})().catch(e=>{console.error(e);process.exit(1)});
+// The opening screen lasts 1.5 s, takes no key but Back, and never delays the status.
+async function testSplash(){
+ root=new Node('main');active=null;const splash=new Node('div'),timers=[],handlers={},calls=[];let removed=false,closed=false;splash.remove=()=>{removed=true};
+ const doc={documentElement:new Node('html'),getElementById:id=>id==='shop'?root:splash,createElement:t=>new Node(t),get activeElement(){return active}};
+ const phone={version:'0.3.0',raw:false,on(n,f){handlers[n]=f},log(){},close(){closed=true},async call(fn){calls.push(fn);return fn==='money.get'?{bank:1}:{revision:1,state:'ok',order:null,canOrder:true,bank:1,cooldown:0,openedFor:.9}}};
+ const ctx={document:doc,window:{phone},addEventListener(){},Intl,Math,Number,String,Promise,JSON,Date,setTimeout:(f,ms)=>timers.push({f,ms}),clearTimeout(){},setInterval:()=>1};
+ vm.createContext(ctx);const base='source/CIA Services/payload/scripts/phone_kit/apps/cia-services/';
+ vm.runInContext(fs.readFileSync(base+'catalog.js','utf8'),ctx);vm.runInContext(fs.readFileSync(base+'app.js','utf8'),ctx);await flush();
+ assert(calls.includes('cia.services.status'));assert.equal(timers[0].ms,1500);assert(timers.some(t=>Math.round(t.ms)===600),'time already waited counts');
+ handlers.pad('a',false);key('vehicle-apc').click();assert.equal(root.querySelectorAll('.vehicle-card').length,7);
+ handlers.pad('b',false);assert(closed);
+ timers[0].f();timers.at(-1).f();assert(removed);key('vehicle-apc').click();assert(key('pay'));
+ console.log('OK opening screen: 1.5 s, status loads behind it, no accidental choice');
+}
+(async()=>{await testSplash();await testCooldown(false,true);await testCooldown(true,false);await run(true);await run(false);const old={id:'rhino',name:'Hauners Rhino Tank',phase:'active',paid:true,price:5000,site:'Point 09',canOrder:true,canEnd:true,token:1,marker:true};await run(true,old);await run(false,old,'seated');await run(true,old,'transport');console.log('OK live 05:00 countdown, disabled confirmation, automatic unlock, English catalogue, euro labels, two confirmations, read-only location, new rental warning, End rental without deletion, no duplicate charge (raw/SDK)')})().catch(e=>{console.error(e);process.exit(1)});

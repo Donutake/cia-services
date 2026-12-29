@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference='Stop'
 $Root=Split-Path -Parent $PSScriptRoot
 $Payload=Join-Path $Root 'payload'
-$Version='1.0.0-rc18'
+$Version='1.0.0-rc28'
 $ViseUrl='https://github.com/letilav0/VISE/releases'
 $PhoneKitUrl='https://github.com/dazacode/phone-kit/releases'
 $Owned=@(
@@ -555,7 +555,7 @@ function Install-CiaServices([bool]$mapOff=$false) {
    $dst=Join-Path $Runner (([string]$f.path).Replace('/','\'))
    if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne $f.sha256) {throw "Final verification failed : $dst"}
   }
-  Save-Json @{release=$Version;installed=$Owned;backup=$bak;files=$manifest.files;mapMode=$(if($mapOff){'off'}else{'standard'})} (Join-Path $State 'installed.json')
+  Save-Json @{release=$Version;installed=$Owned;backup=$bak;files=$manifest.files;mapMode=$(if($mapOff){'off'}else{'logo'})} (Join-Path $State 'installed.json')
  } catch {
   $failure=$_
   # Only paths moved into place by this transaction are removed.
@@ -710,7 +710,7 @@ function New-CrashReport([string[]]$evidence,[string]$description) {
  $report=@("CIA Services | crash / problem report | format 2","Generated UTC: $([DateTime]::UtcNow.ToString('o'))","Setup version: $Version")
  if($description){$report+=("Player description: "+$description)}
  $report+='--- Signs of a crash ---'
- $report+=$(if($evidence.Count){$evidence}else{'No crash was detected; report made by the player.'})
+ $report+=$(if($evidence.Count){$evidence}else{'No game crash recorded by Windows in the last two hours; report made by the player.'})
  $record=Join-Path $State 'installed.json'
  if(Test-Path -LiteralPath $record -PathType Leaf){
   try{
@@ -766,17 +766,18 @@ function New-CrashReport([string[]]$evidence,[string]$description) {
  if(Test-Path -LiteralPath $vise -PathType Leaf){
   $viseTime=(Get-Item -LiteralPath $vise).LastWriteTimeUtc
   $report+=("Log UTC write time: "+(Get-Item -LiteralPath $vise).LastWriteTimeUtc.ToString('o'))
-  $report+=@(Read-ReportTail $vise 20000 | Select-String 'CIA_SERVICES|CIA RC[0-9]+|LEONIDA_SPECIAL|Luau reload rejected|require\(\) package modules|\[ERROR\]|\[phone-kit\] closed cia-services|Luau heap' | Select-Object -Last 240 | ForEach-Object {$_.Line})
+  $report+=@(Read-ReportTail $vise 20000 | Select-String 'CIA_SERVICES|CIA RC[0-9]+|LEONIDA_SPECIAL|Luau reload rejected|require\(\) package modules|\[ERROR\]|\[phone-kit\]|faulted|Luau heap' | Select-Object -Last 240 | ForEach-Object {$_.Line})
  }else{$report+='vise.log not found'}
  $report+='--- VODKA: recent launcher crash / performance lines ---'
  $logs=@(Get-LauncherLogs)
  if($logs.Count -eq 0){$report+='No matching RTX MFG VODKA launcher logs found.'}
- $crashPattern='(?i)\[launcher\]|\bcrash\b|\bexception\b|0xc0000005|\bfatal\b|hitch:|\bDLSS\b|\bStreamline\b|\b(error|failed)\b'
+ $crashPattern='(?i)\[launcher\]|\bcrash\b|\bexception\b|0xc0000005|\bfatal\b|hitch:|\b(error|failed)\b'
  $i=0
  foreach($file in $logs){
   $i++
   $old=if($viseTime -and $file.LastWriteTimeUtc -lt $viseTime.AddMinutes(-30)){' | STALE: older than the last VISE session'}else{''}
   $report+=("Launcher log #$i | last modified UTC: "+$file.LastWriteTimeUtc.ToString('o')+$old)
+  if($old){continue}
   $hits=@(Read-ReportTail $file.FullName 2200 | Select-String $crashPattern | Select-Object -Last 140 | ForEach-Object {$_.Line})
   if($hits.Count){$report+=$hits}else{$report+='No matching crash/performance lines in sampled tail.'}
  }
@@ -921,7 +922,7 @@ function Invoke-CiaAction([string]$command) {
   Say (T 'Creates a text file with the VODKA and VISE errors, mod versions and basic' 'Crée un fichier texte avec les erreurs VODKA et VISE, les versions et le')
   Say (T 'hardware details. No game saves, no memory dumps, nothing sent.' 'matériel. Ni sauvegardes, ni vidages mémoire, aucun envoi.')
   Write-Host ''
-  $path=New-CrashReport @() (Read-Host ('  '+(T 'What happened? (optional)' 'Que s''est-il passé ? (facultatif)')))
+  $path=New-CrashReport @(Get-CrashEvidence (Get-Date).AddHours(-2)) (Read-Host ('  '+(T 'What happened? (optional)' 'Que s''est-il passé ? (facultatif)')))
   if($Action -eq 'Menu'){Show-ReportReady $path $false}else{Say $path 'Cyan'}
   return $true
  }
@@ -993,11 +994,12 @@ try {
   Show-Header $Action
   if(Invoke-CiaAction $Action){exit 0}else{exit 1}
  }
- $crash=@(Get-NewCrash)
- if($crash.Count -and (Show-CrashPopup (T 'Create the crash report now?' 'Créer le rapport de crash maintenant ?'))){
-  $path=New-CrashReport $crash '';Open-Report $path;Show-ReportReady $path $true
- }
  while($true){
+  # The window may have stayed open while the player was in the game.
+  $crash=@(Get-NewCrash)
+  if($crash.Count -and (Show-CrashPopup (T 'Create the crash report now?' 'Créer le rapport de crash maintenant ?'))){
+   $path=New-CrashReport $crash '';Open-Report $path;Show-ReportReady $path $true
+  }
   Show-Header (T 'Your setup' 'Votre installation')
   $groups=@(Get-Groups);Show-Groups $groups
   $s=Get-InstallState;Show-Status $s.Name 'CIA Services' $s.Detail

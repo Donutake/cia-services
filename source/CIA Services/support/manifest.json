@@ -1,20 +1,20 @@
 {
-  "release": "1.0.0-rc18",
+  "release": "1.0.0-rc28",
   "files": [
     {
       "path": "scripts/cia_services.luau",
-      "sha256": "A541EFC312CE4CD1349CF2E406E9E5E1BB6EC7A3316E5735BD97307E1B897D99",
-      "bytes": 53614
+      "sha256": "6B6142CBA19C975C24331A513BB20A4D9A034EA73DD464C178704F34F0134DA0",
+      "bytes": 78371
     },
     {
       "path": "scripts/lib/cia_services_map_profile.luau",
-      "sha256": "EA150E6116B341EB598DA9A009EE5107625278E8739F8E4DC5FC901FD824C45F",
-      "bytes": 74
+      "sha256": "CE624EED9C51A7ED21B241CB3462F0F176D9FC7B428E7E2EA41C6CF7CD28CD3B",
+      "bytes": 70
     },
     {
       "path": "scripts/lib/cia_services_sites.luau",
-      "sha256": "F639FD5E2E6FFB0912EB079883E962488EC370A6B7D6D8FA52998328061C56F2",
-      "bytes": 2038
+      "sha256": "67C11390AB554DE6FD7D863C3FE596FE77B9628260D8E7C5B6AED3223F4E7827",
+      "bytes": 4272
     },
     {
       "path": "scripts/media/cia_services/agency.png",
@@ -23,8 +23,8 @@
     },
     {
       "path": "scripts/phone_kit/apps/cia-services/app.js",
-      "sha256": "78E0D68BBB2378AC0F0EDD3E1BD7343AF569E008E38EF1C33E855FA525CA6802",
-      "bytes": 20412
+      "sha256": "3D84DD96D92D5AE67BBA392F34A4E9D55675DC2A54D39DF675701FE829E313D2",
+      "bytes": 20945
     },
     {
       "path": "scripts/phone_kit/apps/cia-services/app.json",
@@ -43,8 +43,8 @@
     },
     {
       "path": "scripts/phone_kit/apps/cia-services/index.html",
-      "sha256": "CEC4D947734247BC5949B38349F92560F7B92A5A90AD9134E6AA9D874FF91221",
-      "bytes": 285
+      "sha256": "6AD2D996BBE2516BCB9D7320F9679D404566B6ACF233A511655764D2A852992C",
+      "bytes": 4700
     },
     {
       "path": "scripts/phone_kit/apps/cia-services/photos/pilot_0.jpg",
@@ -82,9 +82,14 @@
       "bytes": 37854
     },
     {
+      "path": "scripts/phone_kit/apps/cia-services/splash.jpg",
+      "sha256": "19DDC347706A0E9A241FCC88032364AD7A6F02BE69026B0096EC7853E3253EE6",
+      "bytes": 72498
+    },
+    {
       "path": "scripts/phone_kit/apps/cia-services/style.css",
-      "sha256": "94B6C0A6FCAB6C94B0C974FB51CBB620E73BC6A839C2B5BAF15071719D4DEA15",
-      "bytes": 8265
+      "sha256": "7A83EA748575E497845729F3AC0795EE00528D3F89CCD0D86169B5427DB879EB",
+      "bytes": 9164
     }
   ],
   "mapOff": {

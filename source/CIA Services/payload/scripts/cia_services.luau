@@ -1,4 +1,4 @@
--- CIA Services | CIA Services 1.0.0-rc18 | mode solo.
+-- CIA Services | CIA Services 1.0.0-rc28 | mode solo.
 local MODELS={
     ["buzzard"]={id="buzzard",name="Bottcher Buzzard",hash="0x964E35F77D2E6F77",kind="heli",pilot=true}, -- vise-validate: model-hash
     ["shamal"]={id="shamal",name="Buckingham Shamal",hash="0xA12D0ADFB58E0BC1",kind="jet",pilot=true}, -- vise-validate: model-hash
@@ -12,14 +12,15 @@ local APP="cia-services"
 local function log(s) vise.log("[CIA_SERVICES] "..tostring(s)) end
 local ui_ok,UI=pcall(require,"game_ui")
 local CONTACT="CIA Services"
-local RELEASE="1.0.0-rc18"
+local RELEASE="1.0.0-rc28"
 local PRICES={rhino=5000,lazer=4000,buzzard=3000,apc=2000,shamal=2000,nimbus=2000,dodo=2000}
 local function price(v) return PRICES[v.id] end
 local JOURNAL="vip_delivery_purchase_v7"
 -- The standard profile uses only the native coordinate marker from WorldNav.
 -- Missing or invalid profile fails closed (no map calls).
 local profile_ok,map_profile=pcall(require,"cia_services_map_profile")
-local MAP_ENABLED=profile_ok and map_profile=="standard"
+local LOGO_PIN=profile_ok and map_profile=="logo" -- CIA seal on the pickup pin
+local MAP_ENABLED=profile_ok and (map_profile=="standard" or LOGO_PIN)
 local COOLDOWN=300
 local BANK=0x545AA73A
 -- Relevés modifiables sans toucher au service de location.
@@ -36,6 +37,7 @@ local sig={
  ["MAP::DOES_BLIP_EXIST"]="i32->b",
  ["MAP::GET_BLIP_COORDS"]="i32->v3",
  ["MAP::REMOVE_BLIP"]="buf->",
+ ["MAP::_BLIP_SET_TEXT_BY_HASH"]="i32,u32->",
  ["VEHICLE::SET_VEHICLE_IS_WANTED"]="h,b->",
  ["VEHICLE::SET_VEHICLE_ALARM"]="h,b->",
  ["VEHICLE::_SET_VEHICLE_ALARM_TIME"]="h,i32->",
@@ -54,6 +56,7 @@ local sig={
  ["VISE::_CREATE_VEHICLE"]="u64,v3,f32->i32",["VISE::_CREATE_VEHICLE_TRACKED"]="u64,v3,f32->u32",["VISE::_CREATE_RESULT"]="u32->i32,h",["VISE::_CREATE_RELEASE"]="u32->",
  ["VISE::_BANK_DEBIT"]="i64->i64",["VISE::_GET_BANK_BALANCE"]="u32->i64",["VISE::_ADD_CASH"]="u32,i64->i64",
  ["ITEMSETS::CREATE_ITEMSET"]="b->u64",["ITEMSETS::IS_ITEMSET_VALID"]="u64->b",["ENTITY::_GET_ENTITIES_NEAR_POINT"]="v3,f32,u64,i32->i32",["ITEMSETS::GET_ITEMSET_SIZE"]="u64->i32",["ITEMSETS::DESTROY_ITEMSET"]="u64->",
+ ["SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE"]="v3,v3,i32,h,i32->i32",["SHAPETEST::GET_SHAPE_TEST_RESULT"]="i32,buf,buf,buf,buf,b->u32",
  ["ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET"]="i32,u64->u64",["MISC::_GET_ENTITY_FROM_ITEM"]="u64->h",["ENTITY::IS_ENTITY_A_VEHICLE"]="h->b",
 }
 
@@ -71,7 +74,10 @@ local last_message=nil
 local cooldown_until,remaining=0,0
 local delivery_marker,marker_kind,marker_site,marker_owner=nil,nil,nil,nil
 local marker_pause=0
-local STANDARD_STYLE=0x85C4987B -- WorldNav.BLIP_STYLE_WAYPOINT (built-in style, not a GPS route)
+-- The game's own objective style, the one its missions use for a destination.
+-- Never BLIP_STYLE_WAYPOINT (0x85C4987B): that style belongs to the player's own
+-- waypoint, and the game crashed when a destination was set on such a pin.
+local PIN_STYLE=0x1857A152
 local marker_pos=nil
 local marker_verified=false
 local marker_remove_attempts=0
@@ -208,20 +214,60 @@ local function restore()
  changed()
  log("SESSION RENTAL CLOSED | "..r.id.." | "..tostring(r.phase).." | paid="..tostring(r.paid).." | no new debit/refund")
 end
+-- What a point can take. Its surveyed centre: as classified. Its single places:
+-- ground vehicles and helicopters. A drawn zone: what fits in it.
+-- Planes: only at the points chosen for them, whatever the zone.
+local function centre_takes(s,v) return v.kind=="ground" and s.ground_vehicle or v.kind~="ground" and s[v.kind] or false end
+local function site_takes(s,v)
+ if (v.kind=="jet" or v.kind=="plane") and not s.plane then return false end
+ return centre_takes(s,v) or v.kind=="heli" and (s.places~=nil or s.points~=nil) or s.room~=nil and s.room[v.kind]==true
+end
 local function choose(p,v,excluded)
  local best,d
- for _,s in ipairs(sites) do if not retired_sites[s.id] and (not excluded or not excluded[s.id]) and s.interior==0 and ((v.kind=="ground" and s.ground_vehicle) or (v.kind~="ground" and s[v.kind])) then local ds=dist(p,s);if not best or ds<d then best,d=s,ds end end end
+ for _,s in ipairs(sites) do if not retired_sites[s.id] and (not excluded or not excluded[s.id]) and s.interior==0 and site_takes(s,v) then local ds=dist(p,s);if not best or ds<d then best,d=s,ds end end end
  return best,d
 end
+-- The nearby search also counts things that are not in the way: entries whose
+-- entity is gone, or vehicles on another level. Only those are ignored. Anything
+-- that cannot be read still blocks the pickup.
+local function blocking(p,radius,count)
+ if not has_native("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET") or not has_native("MISC::_GET_ENTITY_FROM_ITEM") or not finite(count) or count>64 then return count,"not inspected" end
+ local n,seen=0,{}
+ for i=0,count-1 do
+  local blocks,note=true,"unreadable"
+  local item=N("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET",i,scan_set)
+  local h=type(item)=="string" and not item:match("^0x0+$") and N("MISC::_GET_ENTITY_FROM_ITEM",item) or nil
+  if valid(h) then
+   if N("ENTITY::DOES_ENTITY_EXIST",h)~=true then blocks=false;note="gone"
+   else
+    local x,y,z=N("ENTITY::GET_ENTITY_COORDS",h,true)
+    if finite(x) and finite(y) and finite(z) then
+     local d,dz=dist(p,{x=x,y=y}),z-p.z
+     -- 4 m more than the search: a long vehicle can reach in from outside.
+     blocks=d<=radius+4 and math.abs(dz)<=5
+     note=string.format("model=%s | %.1f m | dz=%.1f",tostring(N("ENTITY::GET_ENTITY_MODEL",h)),d,dz)
+    end
+   end
+  end
+  if blocks then n=n+1 end
+  seen[#seen+1]=(blocks and "BLOCKS " or "ignored ")..note
+ end
+ return n,table.concat(seen," ; ")
+end
+local last_area=nil
 local function clear_area(p,radius)
  scan_set=N("ITEMSETS::CREATE_ITEMSET",true)
  if type(scan_set)~="string" or scan_set:match("^0x0+$") then scan_set=nil;return false end
  if N("ITEMSETS::IS_ITEMSET_VALID",scan_set)~=true then scan_set=nil;return false end
  N("ENTITY::_GET_ENTITIES_NEAR_POINT",p.x,p.y,p.z,radius,scan_set,2)
  local count=N("ITEMSETS::GET_ITEMSET_SIZE",scan_set)
+ local left,note=count,""
+ if count~=0 then left,note=blocking(p,radius,count) end
  N("ITEMSETS::DESTROY_ITEMSET",scan_set);scan_set=nil
- log("PICKUP AREA COUNT | "..tostring(count).." | radius="..tostring(radius))
- return count==0
+ -- Same answer as last time: one line is enough.
+ local line="PICKUP AREA COUNT | "..tostring(count).." | radius="..tostring(radius).." | "..note
+ if line~=last_area then last_area=line;log(line) end
+ return left==0
 end
 local function radius(v) return v.kind=="jet" and 26 or v.kind=="ground" and 8 or 18 end
 -- Only a native coordinate blip owned by this service is used.
@@ -309,6 +355,39 @@ local function drop_marker(o)
   o.marker_failed=true;changed();log("MAP PIN REMOVAL UNCONFIRMED | "..o.v.id)
  end
 end
+-- CIA logo and name on the pin, made once per session. Any refusal falls back
+-- to PIN_STYLE. The pin has its own icon in the big map's list. No flashing: the
+-- phone stopped opening in the only build that had both (RC20, cause not proven),
+-- so they come back one at a time.
+local logo_style,logo_text,logo_tried=nil,nil,false
+local function pin_style()
+ if not LOGO_PIN then return PIN_STYLE end
+ if not logo_tried then
+  logo_tried=true
+  local ok,why=pcall(function()
+   local image="media/cia_services/agency.png"
+   local sprite,sprite_err=UI.map.sprite("cia_services",{image=image,shape="circle",fit="cover",rim=0})
+   if not sprite then error("sprite: "..tostring(sprite_err),0) end
+   local row,row_err=UI.map.row("cia_services",{label=CONTACT,image=image})
+   log("MAP LIST | "..(row and "ready" or "no entry | "..tostring(row_err)))
+   -- The safehouse parent is the one seen on both the radar and the big map.
+   local style,style_err=UI.map.style("cia_services",{parent=0xFA79D23F,sprite=sprite,size=1.25,category=row or nil})
+   if not style then error("style: "..tostring(style_err),0) end
+   logo_style=style
+   local bridge=vise.gameui
+   if type(bridge)=="table" and type(bridge.text_key)=="function" then
+    local text_ok,hash=pcall(bridge.text_key,CONTACT)
+    if text_ok and type(hash)=="number" and hash~=0 then logo_text=hash end
+   end
+  end)
+  log("MAP LOGO | "..(logo_style and "ready" or "unavailable, objective pin used | "..tostring(why)))
+ end
+ return logo_style or PIN_STYLE
+end
+local function dress_pin(id)
+ if not LOGO_PIN or not logo_style then return end
+ if logo_text and has_native("MAP::_BLIP_SET_TEXT_BY_HASH") then pcall(N,"MAP::_BLIP_SET_TEXT_BY_HASH",id,logo_text) end
+end
 local function sync_marker(o)
  -- Keep the previous marker during an unconfirmed payment; once paid,
  -- remove it separately. Marker cleanup never gates payment or delivery.
@@ -353,7 +432,9 @@ local function sync_marker(o)
  end
  if o.marker_failed then return false end
  if delivery_marker then
-  if marker_owner==o and marker_site==o.site.id and marker_pos and dist(q,marker_pos)<20 and math.abs(q.z-marker_pos.z)<5 then
+  -- A pickup pin must stand on the place chosen in the zone, not on its centre.
+  local moved=marker_kind=="pickup" and marker_pos and dist(o.point,marker_pos)>=3
+  if marker_owner==o and marker_site==o.site.id and marker_pos and not moved and dist(q,marker_pos)<20 and math.abs(q.z-marker_pos.z)<5 then
    -- Keep the existing pickup marker when the newly spawned vehicle is still
    -- at that point. No removal/recreation is necessary.
    if marker_kind~=wanted then marker_kind=wanted;changed();log("MAP VEHICLE | "..o.v.id.." | retained coordinate marker") end
@@ -369,21 +450,30 @@ local function sync_marker(o)
  if not has_native("MAP::BLIP_ADD_FOR_COORDS") or not has_native("MAP::REMOVE_BLIP") or not has_native("MAP::GET_BLIP_COORDS") then
   marker_error(o,"native coordinate marker API unavailable");return false
  end
+ local style=pin_style()
  log("MAP NATIVE ADD BEGIN | "..o.v.id.." | "..o.site.id)
- local ok,id=pcall(N,"MAP::BLIP_ADD_FOR_COORDS",STANDARD_STYLE,q.x,q.y,q.z)
+ local ok,id=pcall(N,"MAP::BLIP_ADD_FOR_COORDS",style,q.x,q.y,q.z)
  local err=not ok and id or "native marker unavailable"
  if not ok then id=nil end
  if type(id)=="number" and id>0 then
   delivery_marker,marker_kind,marker_site,marker_pos,marker_owner=id,wanted,o.site.id,q,o
   marker_verified=marker_exists(id)==true;marker_remove_attempts=0
-  o.marker_attempts=0
+  o.marker_attempts=0;dress_pin(id)
   log((wanted=="vehicle_coords" and "MAP VEHICLE" or "MAP PICKUP").." | "..o.v.id.." | "..o.site.id.." | "..id);changed()
  else marker_error(o,err) end
  return true
 end
-local function notify(body)
- if ui_ok and UI.hud and type(UI.hud.show)=="function" then pcall(UI.hud.show,"toast","",CONTACT.." : "..body,{seconds=6}) end
+-- The game's own tip, top left. The game queues tips, so they never overlap.
+local function notify(body,seconds)
+ -- Any other news about this order makes the "ready for pickup" tip outdated.
+ if order then order.announce=nil end
+ if not ui_ok or not UI.hud or type(UI.hud.show)~="function" then return end
+ local text,options=CONTACT..": "..body,{seconds=seconds or 6}
+ local ok,id=pcall(UI.hud.show,"tip","",text,options)
+ if not ok or not id then ok,id=pcall(UI.hud.show,"toast","",text,options) end
+ if not ok or not id then log("ON-SCREEN MESSAGE REFUSED | "..tostring(id)) end
 end
+local FOLLOW_PIN=MAP_ENABLED and " Open the map and follow the CIA marker." or " Open the app to locate it."
 local function snapshot(message,state)
  local r={release=RELEASE,revision=revision,state=state or "ok",creationMode=last_mode,message=message or storage_reason or (order and order.message) or last_message,cooldown=cooldown(),locked=storage_locked or not storage_read,sites=16,mapMode=MAP_ENABLED and "standard" or "off"}
  r.canOrder=not r.locked and (not order or can_order[order.phase]==true)
@@ -426,7 +516,7 @@ local function assign(selected)
  end
  local p,reason=player(false);if not p then local msg=reason or "Player unavailable";if o.message~=msg then o.message=msg;changed() end;return end
  o.site=selected or ((o.site and o.site.interior==0 and not retired_sites[o.site.id]) and o.site or choose(p,o.v));if not o.site then o.message="No compatible pickup point";changed();return end
- o.phase="assigned";o.age=0;o.delivery_wait=0.5
+ o.phase="assigned";o.age=0;o.delivery_wait=0.25;o.attempts=0;o.quiet=nil;o.zone_from=nil;o.zone_time=nil;o.refusals=nil
  o.point={x=o.site.x,y=o.site.y,z=o.site.z,heading=o.site.heading}
  o.probe=nil;o.scan_pause=0;o.block_reason=nil;o.marker_failed=false;o.marker_attempts=0;o.hide_tries=0
  o.settle=0;o.last_pos={x=p.x,y=p.y};o.pos_age=0;o.queue_busy=0
@@ -462,6 +552,10 @@ local function advance_pickup_change(o)
  if not c then fail("Pickup change unavailable. Retry delivery.",false);return end
  if c.stage=="marker" then
   if delivery_marker and marker_owner==o then
+   if c.auto and o.age>=3 then
+    -- The pin is replaced later by the map pass. It never holds a delivery.
+    c.stage="assign";return
+   end
    if o.age>=10 then
     o.phase=c.old_phase;o.change_pickup=nil;o.message="Previous map pin could not be removed. No additional charge."
     persist(o);return
@@ -476,6 +570,7 @@ local function advance_pickup_change(o)
  assign(c.site)
  if storage_locked or o.phase~="assigned" then return end
  o.message=string.format("Pickup changed to %s (%.1f km). No additional charge. Set a new destination manually on the map.",c.site.name,c.distance/1000)
+ notify(string.format("New pickup: %s, %.1f km. No extra charge.",c.site.name,c.distance/1000)..FOLLOW_PIN,8)
  changed();log("PICKUP CHANGED | "..o.v.id.." | "..c.old_site.." -> "..c.site.id.." | no debit | player GPS untouched")
 end
 local function begin_payment(v,site)
@@ -511,7 +606,7 @@ local function verify_payment(dt)
  o.age=o.age+dt;local b=balances();local p=player(false)
  if p and p.ped~=o.ped then fail("Player changed during payment.",true);return end
  if b and p and b.bank==o.before_bank-o.amount and b.spendable==o.before_spendable-o.amount then
-  o.paid=true;o.after_bank=b.bank;o.phase="paid";o.age=0;o.message="Rental paid. Selecting pickup point.";start_cooldown()
+  o.paid=true;o.after_bank=b.bank;o.phase="paid";o.age=0;o.message="Rental paid. Selecting pickup point.";o.announce=5;start_cooldown()
   local previous=o.previous
   if previous then
    reserve_retired_site(previous)
@@ -526,13 +621,12 @@ local function verify_payment(dt)
 end
 -- Sol a la position relevee, uniquement dans le secteur deja charge par le joueur.
 -- Aucun REQUEST_COLLISION_AT_COORD, aucun point interieur en RC3.
-local gz,normal=nil,nil
+local gz,normal=buffer.create(4),buffer.create(16)
 local function ground_ok(o)
  local s=o.site
- if not gz then gz=buffer.create(4);normal=buffer.create(16) end
- log("TRACE | GROUND BEGIN | "..s.id)
+ if not o.quiet then log("TRACE | GROUND BEGIN | "..s.id) end
  local result=N("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD",s.x,s.y,s.survey_z+2,gz,normal)
- log("TRACE | GROUND END | "..tostring(result))
+ if not o.quiet then log("TRACE | GROUND END | "..tostring(result)) end
  if result~=true then return false,"Ground not loaded" end
  local h,nz=buffer.readf32(gz,0),buffer.readf32(normal,8)
  if not finite(h) or not finite(nz) or nz<0.92 or math.abs(h-s.ground)>0.75 then return false,"Ground height or slope differs from survey" end
@@ -540,9 +634,9 @@ local function ground_ok(o)
 end
 local function interior_ok(o)
  local s=o.site
- log("TRACE | INTERIOR BEGIN | "..s.id)
+ if not o.quiet then log("TRACE | INTERIOR BEGIN | "..s.id) end
  local interior=N("INTERIOR::GET_INTERIOR_AT_COORDS",s.x,s.y,s.survey_z)
- log("TRACE | INTERIOR END | "..tostring(interior))
+ if not o.quiet then log("TRACE | INTERIOR END | "..tostring(interior)) end
  if not finite(interior) or interior~=0 then return false,"Indoor or unloaded pickup point" end
  return true
 end
@@ -565,18 +659,289 @@ refresh_retired_sites=function(p)
   end
  end
 end
-local function proximity(o,p)
+-- Delivery zone: when the surveyed centre is taken, look for a free place around
+-- it, on the same level. Every place must pass all the checks of the centre, plus
+-- probes for walls, trees, posts and furniture, which the vehicle count cannot see.
+local zone={off=false,LINES=16}
+zone.shape={
+ -- rings (m from the centre), half length and half width of the space checked,
+ -- distance between two probe lines, their heights, height looked at from above,
+ -- and the height difference accepted under the vehicle.
+ ground={rings={9,14,20},long=5,wide=3,gap=0.5,heights={0.7,2},above=6,flat=0.35},
+ heli={rings={19,28},long=10,wide=9,gap=1,heights={0.8,2,3.5},above=12,flat=0.5},
+ jet={rings={27,40},long=14,wide=12,gap=1,heights={0.8,2,3.5},above=12,flat=0.5},
+}
+zone.shape.plane=zone.shape.heli
+zone.turns={0,4,2,6,1,7,3,5} -- eighths of a turn: ahead, behind, sides, diagonals
+function zone.probes()
+ return not zone.off and has_native("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE") and has_native("SHAPETEST::GET_SHAPE_TEST_RESULT")
+end
+function zone.usable(s) return s.places~=nil or zone.probes() end
+-- Returns hit, height of the hit, entity. nil when the game gave no answer.
+function zone.probe(ped,x1,y1,z1,x2,y2,z2)
+ if not zone.hit then zone.hit=buffer.create(4);zone.at=buffer.create(16);zone.normal=buffer.create(16);zone.entity=buffer.create(16) end
+ buffer.writei32(zone.hit,0,0)
+ -- Same arguments as VISE's own menu: everything solid, the player excepted.
+ local id=N("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",x1,y1,z1,x2,y2,z2,-1,ped,4)
+ if not finite(id) or id==0 then return nil end
+ if N("SHAPETEST::GET_SHAPE_TEST_RESULT",id,zone.hit,zone.at,zone.normal,zone.entity,false)~=2 then return nil end
+ if buffer.readi32(zone.hit,0)==0 then return false end
+ return true,buffer.readf32(zone.at,8),buffer.readstring(zone.entity,0,16)
+end
+function zone.spot(q,ahead,side)
+ local c,s=math.cos(q.heading),math.sin(q.heading)
+ return q.x-s*ahead+c*side,q.y+c*ahead+s*side
+end
+-- A zone can also be drawn in game: its corners, in the order they were walked.
+-- If that outline crosses itself, the smallest shape around all corners is used.
+function zone.outline(corners)
+ local function side(a,b,c) return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x) end
+ local n,crossed=#corners,false
+ for i=1,n do for j=i+2,n do
+  if not (i==1 and j==n) then
+   local a,b,c,d=corners[i],corners[i%n+1],corners[j],corners[j%n+1]
+   if side(a,b,c)*side(a,b,d)<0 and side(c,d,a)*side(c,d,b)<0 then crossed=true end
+  end
+ end end
+ if not crossed then return corners end
+ local sorted=table.move(corners,1,n,1,{})
+ table.sort(sorted,function(a,b) if a.x~=b.x then return a.x<b.x end;return a.y<b.y end)
+ local hull={}
+ for pass=1,2 do
+  local base=#hull
+  for k=1,n do
+   local q=sorted[pass==1 and k or n+1-k]
+   while #hull>=base+2 and side(hull[#hull-1],hull[#hull],q)<=0 do hull[#hull]=nil end
+   hull[#hull+1]=q
+  end
+  hull[#hull]=nil
+ end
+ return hull
+end
+function zone.area(poly)
+ local sum=0
+ for i=1,#poly do local a,b=poly[i],poly[i%#poly+1];sum=sum+a.x*b.y-b.x*a.y end
+ return math.abs(sum)/2
+end
+function zone.inside(poly,x,y)
+ local yes=false
+ for i=1,#poly do
+  local a,b=poly[i],poly[i%#poly+1]
+  if (a.y>y)~=(b.y>y) and x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x then yes=not yes end
+ end
+ return yes
+end
+-- The whole space of the vehicle must be inside, not only its centre: the centre
+-- is, and no side of the zone enters that space. VISE stops a script that works
+-- too long in one tick, so this stays short.
+function zone.fits(poly,q,shape)
+ if not zone.inside(poly,q.x,q.y) then return false end
+ local c,s=math.cos(q.heading),math.sin(q.heading)
+ local w,l=shape.wide-0.01,shape.long-0.01
+ for i=1,#poly do
+  local a,b=poly[i],poly[i%#poly+1]
+  local ax,ay,bx,by=a.x-q.x,a.y-q.y,b.x-q.x,b.y-q.y
+  local u1,v1,u2,v2=c*ax+s*ay,c*ay-s*ax,c*bx+s*by,c*by-s*bx
+  if not (u1>w and u2>w or u1<-w and u2<-w or v1>l and v2>l or v1<-l and v2<-l) then
+   -- Part of the side between the two long edges, then between the two ends.
+   local from,to,du,dv=0,1,u2-u1,v2-v1
+   if du~=0 then local m,n=(-w-u1)/du,(w-u1)/du;from,to=math.max(from,math.min(m,n)),math.min(to,math.max(m,n)) end
+   if dv~=0 then local m,n=(-l-v1)/dv,(l-v1)/dv;from,to=math.max(from,math.min(m,n)),math.min(to,math.max(m,n)) end
+   if from<=to then return false end
+  end
+ end
+ return true
+end
+-- Places inside a drawn zone, nearest to the surveyed point first. The vehicle
+-- points like that point, or along the longest side when it does not fit so.
+function zone.grid(corners,shape,site)
+ if #corners<3 then return {},0 end
+ local poly=zone.outline(corners);local area=zone.area(poly)
+ local x1,x2,y1,y2,cx,cy,long,along=math.huge,-math.huge,math.huge,-math.huge,0,0,0,0
+ for i=1,#poly do
+  local a,b=poly[i],poly[i%#poly+1];local d=dist(a,b)
+  x1,x2,y1,y2=math.min(x1,a.x),math.max(x2,a.x),math.min(y1,a.y),math.max(y2,a.y)
+  cx,cy=cx+a.x/#poly,cy+a.y/#poly
+  if d>long then long=d;along=math.atan2(a.x-b.x,b.y-a.y) end
+ end
+ local list={}
+ local function try(x,y)
+  for _,heading in ipairs({site.heading,along}) do
+   local q={x=x,y=y,heading=heading}
+   if zone.fits(poly,q,shape) then list[#list+1]=q;return end
+  end
+ end
+ try(cx,cy)
+ local step=math.max(2,math.sqrt((x2-x1)*(y2-y1))/10)
+ for i=0,math.floor((x2-x1)/step) do for j=0,math.floor((y2-y1)/step) do try(x1+(i+0.5)*step,y1+(j+0.5)*step) end end
+ for _,q in ipairs(list) do q.far=dist(q,site) end
+ table.sort(list,function(a,b) return a.far<b.far end)
+ return list,area
+end
+-- The surface seen from above must be the ground itself at nine points. That also
+-- proves that the probes work here and that the area is loaded.
+function zone.open_ground(q,shape,p,site)
+ for i=-1,1 do for j=-1,1 do
+  local x,y=zone.spot(q,i*shape.long,j*shape.wide)
+  local hit,top=zone.probe(p.ped,x,y,q.ground+shape.above,x,y,q.ground-1.5)
+  if not hit then return false,"no probe answer" end
+  if not finite(top) or math.abs(top-q.ground)>shape.flat then return false,"covered or uneven" end
+ end end
+ -- Nothing but a vehicle may stand between the place and the surveyed centre.
+ -- A drawn zone needs no such test: a person chose what belongs to it.
+ if not site then return true end
+ local hit,_,entity=zone.probe(p.ped,q.x,q.y,q.ground+1.2,site.x,site.y,site.ground+1.2)
+ if hit==nil then return false,"no probe answer" end
+ if hit and not (valid(entity) and N("ENTITY::DOES_ENTITY_EXIST",entity)==true and N("ENTITY::IS_ENTITY_A_VEHICLE",entity)==true) then return false,"behind an obstacle" end
+ return true
+end
+-- Probe line number n of the space the vehicle will fill, or nil after the last.
+function zone.line(q,shape,n)
+ local along,across=2*shape.wide/shape.gap+1,2*shape.long/shape.gap+1
+ local level=math.floor((n-1)/(along+across))+1
+ local h=shape.heights[level];if not h then return nil end
+ local k=(n-1)%(along+across)
+ local x1,y1,x2,y2
+ if k<along then
+  local side=k*shape.gap-shape.wide
+  x1,y1=zone.spot(q,-shape.long,side);x2,y2=zone.spot(q,shape.long,side)
+ else
+  local ahead=(k-along)*shape.gap-shape.long
+  x1,y1=zone.spot(q,ahead,-shape.wide);x2,y2=zone.spot(q,ahead,shape.wide)
+ end
+ return x1,y1,x2,y2,q.ground+h
+end
+-- Which vehicles fit in the drawn zones. One zone and one kind per call.
+function zone.measure()
+ for _,s in ipairs(sites) do
+  if s.corners then
+   s.room=s.room or {}
+   for kind,shape in pairs(zone.shape) do
+    if s.room[kind]==nil then
+     s.grid=s.grid or {};s.grid[kind]=zone.grid(s.corners,shape,s);s.room[kind]=#s.grid[kind]>0
+     log("DRAWN ZONE | "..s.id.." | "..kind.." | "..#s.grid[kind].." positions")
+     return
+    end
+   end
+  end
+ end
+ zone.measured=true
+end
+-- Every place to try at a point, best first: the single places surveyed in game,
+-- then the drawn zone, or the surroundings of the centre when none was drawn.
+function zone.candidates(s,kind)
+ local list,shape={},zone.shape[kind]
+ if kind=="ground" or kind=="heli" then
+  for _,q in ipairs(s.places or {}) do
+   -- A person chose it clear of walls, so only what can change is checked.
+   list[#list+1]={x=q.x,y=q.y,heading=q.heading,sure=true,top=q.survey_z+2,low=q.ground-0.75,high=q.ground+0.75,surveyed=true}
+  end
+  for _,q in ipairs(s.points or {}) do
+   -- Surveyed without a direction: like the centre, or across, all checks made.
+   for _,turn in ipairs({0,math.pi/2}) do
+    list[#list+1]={x=q.x,y=q.y,heading=s.heading+turn,top=q.ground+2.5,low=q.ground-0.75,high=q.ground+0.75,surveyed=true}
+   end
+  end
+ end
+ if s.corners then
+  for _,q in ipairs(s.grid and s.grid[kind] or {}) do
+   list[#list+1]={x=q.x,y=q.y,heading=q.heading,top=s.corner_high+3,low=s.corner_low-0.75,high=s.corner_high+0.75,surveyed=true}
+  end
+ elseif centre_takes(s,{kind=kind}) then
+  for _,ring in ipairs(shape.rings) do for _,turn in ipairs(zone.turns) do
+   local a=turn*math.pi/4
+   local x,y=zone.spot(s,math.cos(a)*ring,math.sin(a)*ring)
+   list[#list+1]={x=x,y=y,heading=s.heading,top=s.survey_z+2,low=s.ground-0.75,high=s.ground+0.75}
+  end end
+ end
+ return list
+end
+-- One short step at a time. Returns "busy", "full", or "found" and the place.
+function zone.step(o,p)
+ local z,s,shape=o.zone,o.site,zone.shape[o.v.kind]
+ local function refuse(why) z.why[why]=(z.why[why] or 0)+1;z.place=nil;return "busy" end
+ local q=z.place
+ if not q then
+  if not z.list then z.list=zone.candidates(s,o.v.kind) end
+  z.i=z.i+1
+  local c=z.list[z.i];if not c then return "full" end
+  if not c.sure and not zone.probes() then return refuse("no obstacle check") end
+  local d=dist(p,c)
+  if d>175 then z.far=z.far or c.surveyed;return refuse("too far from the player") end
+  if d<radius(o.v)+3 then return refuse("too near the player") end
+  if N("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD",c.x,c.y,c.top,gz,normal)~=true then return refuse("ground not loaded") end
+  local h,nz=buffer.readf32(gz,0),buffer.readf32(normal,8)
+  if not finite(h) or not finite(nz) or nz<0.92 or h<c.low or h>c.high then return refuse("other level or slope") end
+  if N("INTERIOR::GET_INTERIOR_AT_COORDS",c.x,c.y,h+1)~=0 then return refuse("indoors") end
+  local q={x=c.x,y=c.y,z=h+0.5,ground=h,heading=c.heading}
+  if not clear_area(q,radius(o.v)) then return refuse("occupied") end
+  z.ring=math.floor(dist(s,c)+0.5)
+  if c.sure then return "found",{x=q.x,y=q.y,z=q.z,heading=q.heading} end
+  z.place=q;z.stage="ground";z.surveyed=c.surveyed
+  return "busy"
+ end
+ if z.stage=="ground" then
+  local good,why=zone.open_ground(q,shape,p,not z.surveyed and s or nil)
+  if not good then return refuse(why) end
+  z.stage="lines";z.n=0;return "busy"
+ end
+ for _=1,zone.LINES do
+  z.n=z.n+1
+  local x1,y1,x2,y2,h=zone.line(q,shape,z.n)
+  if not x1 then z.place=nil;return "found",{x=q.x,y=q.y,z=q.z,heading=q.heading} end
+  local hit=zone.probe(p.ped,x1,y1,h,x2,y2,h)
+  if hit==nil then return refuse("no probe answer") end
+  if hit then return refuse("wall, tree or object") end
+ end
+ return "busy"
+end
+function zone.start(o)
+ o.probe="zone";o.zone=o.zone or {i=0,why={}};o.zone.place=nil
+end
+-- Any error here must cost the zone, never the paid delivery.
+function zone.search(o,p)
+ local ok,state,place=pcall(zone.step,o,p)
+ if not ok then
+  if scan_set then pcall(N,"ITEMSETS::DESTROY_ITEMSET",scan_set);scan_set=nil end
+  zone.off=true;log("DELIVERY ZONE OFF | "..tostring(state));return "full"
+ end
+ if state=="found" then
+  log(string.format("DELIVERY ZONE | %s | place %d | %d m from the centre | %.3f %.3f %.3f",o.site.id,o.zone.i,o.zone.ring,place.x,place.y,place.z))
+ elseif state=="full" then
+  local why={};for reason,n in pairs(o.zone.why) do why[#why+1]=reason.." x"..n end;table.sort(why)
+  local line="DELIVERY ZONE | "..o.site.id.." | no free place | "..table.concat(why,", ")
+  if line~=zone.last then zone.last=line;log(line) end
+ end
+ return state,place
+end
+local function proximity(o,p,q)
  if not p then return "Player position unavailable" end
- local q=o.point;local d=dist(p,q)
+ q=q or o.point;local d=dist(p,q)
  local reach=180
  if d>reach or math.abs(p.z-q.z)>12 then return "Approach the assigned pickup (recommended 150-180 m, at ground level)" end
  if d<radius(o.v)+3 then return string.format("Move at least %.0f m away from the pickup point",radius(o.v)+3) end
  return nil
 end
+-- One line per delivery, to choose the delivery distance on real numbers.
+local function delivery_stats(o,result,p)
+ if not o.zone_from then return end
+ local why={}
+ for reason,n in pairs(o.refusals or {}) do why[#why+1]=reason.." x"..n end
+ table.sort(why)
+ log(string.format("DELIVERY STATS | %s | %s | %s | entered at %.0f m | player at %s | %.1f s in zone | refusals: %s",o.v.id,o.site.id,result,o.zone_from,p and string.format("%.0f m",dist(p,o.point)) or "?",o.zone_time or 0,#why>0 and table.concat(why,", ") or "none"))
+ o.zone_from=nil;o.zone_time=nil;o.refusals=nil
+end
 local function blocked(o,reason,pause)
- o.probe=nil;o.scan_pause=pause or 2
+ -- Being too far is not a refusal. One count per check, or per stay for the rest.
+ if not reason:find("^Approach") and (o.block_reason~=reason or not reason:find("^Move")) then
+  o.refusals=o.refusals or {};o.refusals[reason]=(o.refusals[reason] or 0)+1
+ end
+ o.probe=nil;o.zone=nil;o.scan_pause=pause or 0.75;o.quiet=o.block_reason==reason
  if o.block_reason~=reason then
-  o.block_reason=reason;o.message=reason=="Pickup point occupied" and "Pickup occupied. Wait for traffic to clear or change pickup for free." or (reason..". Retrying the same location.");changed()
+  -- Say it on screen too: the player may not have the app open.
+  local taken=reason=="Pickup point occupied" and "Pickup occupied" or reason=="Delivery zone full" and reason
+  if not reason:find("^Approach") then notify(taken and taken..". Trying once more, then another pickup." or reason) end
+  o.block_reason=reason;o.message=taken and taken..". After two attempts the pickup changes by itself, for free." or (reason..". Retrying the same location.");changed()
   log("PICKUP WAITING | "..o.site.id.." | "..reason)
  end
 end
@@ -595,29 +960,91 @@ local function settling(o,p,dt)
  o.last_pos={x=p.x,y=p.y};o.pos_age=0
  return o.settle>0
 end
+-- Two attempts at a point, then the paid delivery moves to the next free one.
+-- Only called when nothing was created, so nothing is charged or made twice.
+local ATTEMPTS=2
+local function attempt_failed(o,reason,creating)
+ o.attempts=(o.attempts or 0)+1
+ log("DELIVERY ATTEMPT "..o.attempts.."/"..ATTEMPTS.." FAILED | "..o.site.id.." | "..reason)
+ if o.phase~="assigned" then cleanup(o);o.phase="assigned";o.age=0;o.queue_busy=0;if not persist(o) then return end end
+ blocked(o,reason,1.5)
+ if o.attempts<ATTEMPTS then return end
+ o.attempts=0
+ local r=change_pickup(o,o.site.id)
+ if r.state=="ok" then delivery_stats(o,"moved to another point",player(false));o.change_pickup.auto=true;log("PICKUP CHANGE | automatic");return end
+ -- No other compatible point is free: stay here and keep trying.
+ log("PICKUP CHANGE | none available | "..tostring(r.message))
+ if storage_locked then return end
+ if creating then
+  o.dead_ends=(o.dead_ends or 0)+1
+  if o.dead_ends>=2 then fail(reason..". Retry at no extra charge.",false);return end
+ end
+ local text=reason..". No other pickup is free, still trying here. No extra charge."
+ if o.message~=text then o.message=text;changed();notify(text) end
+ o.scan_pause=3
+end
+local function place_ready(o,q)
+ o.point=q;o.probe=nil;o.block_reason=nil;o.quiet=nil;o.phase="loading";o.age=0;o.message="Pickup clear. Loading vehicle.";changed()
+ log(string.format("PICKUP PLACE | %s | %.3f %.3f %.3f | H=%.6f",o.site.id,q.x,q.y,q.z,q.heading))
+end
 local function candidate(o,p)
- local reason=proximity(o,p)
- if reason then blocked(o,reason,0.75);return end
+ -- The zone is judged from its surveyed centre, wherever the last place was.
+ local reason=proximity(o,p,o.site)
+ -- Standing on the centre is no problem when the zone has other places.
+ local on_centre=reason and reason:find("^Move") and zone.usable(o.site) and reason or nil
+ if on_centre then reason=nil end
+ -- A helicopter at a ground point goes to its other places, never to the centre.
+ local elsewhere=not centre_takes(o.site,o.v)
+ if elsewhere and reason and reason:find("^Move") then reason=nil end
+ if p and not o.zone_from and dist(p,o.point)<=180 and math.abs(p.z-o.point.z)<=12 then o.zone_from=dist(p,o.point);o.zone_time=0 end
+ if reason then
+  if o.requested and (not p or dist(p,o.point)>200) then cleanup(o) end
+  blocked(o,reason,0.25);return
+ end
  if o.site.interior~=0 then blocked(o,"Indoor pickup point disabled");return end
- local q=o.point
+ local q=o.site
  if not o.probe then
-  log(string.format("TRACE | SECTOR NEARBY | %s | %s | %.1f m",o.site.id,o.v.id,dist(p,q)));o.probe="ground"
+  if not o.quiet then log(string.format("TRACE | SECTOR NEARBY | %s | %s | %.1f m",o.site.id,o.v.id,dist(p,q))) end
+  o.probe="ground"
+  -- Load the model while the place is being checked, not after.
+  if not o.requested then
+   o.requested=true;log("TRACE | MODEL REQUEST BEGIN | "..o.v.id)
+   N("STREAMING::REQUEST_MODEL",o.v.hash);log("TRACE | MODEL REQUEST END | "..o.v.id)
+   return
+  end
+ end
+ if o.probe=="zone" or on_centre or elsewhere then
+  if o.probe~="zone" then zone.start(o) end
+  local state,place=zone.search(o,p)
+  if state=="found" then place_ready(o,place)
+  elseif state=="full" then
+   -- Some places were only too far away: look again when the player is closer.
+   if o.zone.far then blocked(o,"Approach the pickup point")
+   elseif on_centre then blocked(o,on_centre,3) else attempt_failed(o,zone.usable(o.site) and "Delivery zone full" or "Pickup point occupied") end
+  end
+  return
  end
  if o.probe=="ground" then
-  local good,why=ground_ok(o);if not good then blocked(o,why);return end
+  local good,why=ground_ok(o)
+  if not good then
+   -- Far away the ground may only be loading: that is not a failed attempt.
+   if dist(p,q)<=80 then attempt_failed(o,why) else blocked(o,why) end
+   return
+  end
   o.probe="interior";return
  end
  if o.probe=="interior" then
   local good,why=interior_ok(o);if not good then blocked(o,why);return end
   o.probe="clear";return
  end
- log("TRACE | AREA SCAN BEGIN | "..o.site.id)
- local clear=clear_area(q,radius(o.v));log("TRACE | AREA SCAN END | "..tostring(clear))
- if not clear then blocked(o,"Pickup point occupied");return end
- o.probe=nil;o.block_reason=nil;o.phase="loading";o.age=0;o.requested=true;o.message="Pickup clear. Loading vehicle.";changed()
- log(string.format("FIXED PICKUP | %s | %.3f %.3f %.3f | H=%.6f",o.site.id,q.x,q.y,q.z,q.heading))
- log("TRACE | MODEL REQUEST BEGIN | "..o.v.id)
- N("STREAMING::REQUEST_MODEL",o.v.hash);log("TRACE | MODEL REQUEST END | "..o.v.id)
+ if not o.quiet then log("TRACE | AREA SCAN BEGIN | "..o.site.id) end
+ local clear=clear_area(q,radius(o.v))
+ if not o.quiet then log("TRACE | AREA SCAN END | "..tostring(clear)) end
+ if not clear then
+  if zone.usable(o.site) then zone.start(o) else attempt_failed(o,"Pickup point occupied") end
+  return
+ end
+ place_ready(o,{x=q.x,y=q.y,z=q.z,heading=q.heading})
 end
 local function scan_created(o)
  local p=o.point
@@ -723,7 +1150,7 @@ local function authorize_rental(o,h)
 end
 local function delivered(o,h)
  if not same_vehicle(o,h) then fail("Vehicle creation not confirmed.",true);return end
- o.handle=h;cleanup(o);o.phase="active";o.age=0;o.message="Vehicle ready. End tracking from this app."
+ o.handle=h;cleanup(o);o.phase="active";o.age=0;o.message="Vehicle ready. End tracking from this app.";notify("Your "..o.v.name.." has arrived."..(MAP_ENABLED and " Follow the CIA marker." or ""))
  if not persist(o) then return end
  o.marker_failed=retired_marker_failed;o.marker_attempts=0
  authorize_rental(o,h)
@@ -731,6 +1158,7 @@ local function delivered(o,h)
  -- and then recheck on subsequent ticks; no repeating law flag changes.
  o.tracker_stage=1;o.tracker_elapsed=0
  strip_trackers(o,h,0)
+ delivery_stats(o,"delivered",player(false))
  log("SPAWN_OK | "..o.v.id.." | "..o.site.id.." | "..o.mode)
  -- Le marqueur du retrait est remplace plus tard, sans operation carte au moment du spawn.
 end
@@ -788,8 +1216,18 @@ end
 local function advance(dt)
  local o=order;if not o or storage_locked or not o.paid or o.phase=="failed" or o.phase=="uncertain" then return end
  if o.phase=="paid" then assign();return end
- if not free_roam() then return end
- o.age=o.age+dt
+ local roam,why=free_roam()
+ if not roam then
+  o.paused=(o.paused or 0)+dt
+  if o.paused>=3 and o.block_reason~=why and (o.phase=="assigned" or o.phase=="loading") then
+   o.block_reason=why;o.message="Delivery paused: "..tostring(why)..".";changed()
+   log("DELIVERY PAUSED | "..tostring(why));notify(o.message)
+  end
+  return
+ end
+ if (o.paused or 0)>=3 and (o.phase=="assigned" or o.phase=="loading") then o.block_reason=nil;o.message="Pickup reserved. Collect your vehicle at any time.";changed() end
+ o.paused=0;o.age=o.age+dt
+ if o.zone_from and (o.phase=="assigned" or o.phase=="loading" or o.phase=="pending") then o.zone_time=(o.zone_time or 0)+dt end
  if o.phase=="relocating" then advance_pickup_change(o);return end
  if o.phase=="active" then monitor(o,dt);return end
  if not o.site then return end
@@ -797,7 +1235,17 @@ local function advance(dt)
   o.delivery_wait=math.max(0,(o.delivery_wait or 0)-dt)
   if o.delivery_wait>0 then return end
   local p=player(false)
-  if settling(o,p,dt) then o.probe=nil;return end
+  -- 5 s after the payment. The vehicle itself is only made when the player is
+  -- near, so this says "ready for pickup", never "arrived".
+  if o.announce then
+   o.announce=o.announce-dt
+   if o.announce<=0 and p and o.probe~="zone" then
+    local d=dist(p,o.point)
+    notify(string.format("Your %s is ready for pickup at %s, %s away.",o.v.name,o.site.name,d>=1000 and string.format("%.1f km",d/1000) or string.format("%.0f m",d))..FOLLOW_PIN,8)
+    log("PICKUP ANNOUNCED | "..o.site.id)
+   end
+  end
+  if settling(o,p,dt) then o.probe=nil;o.zone=nil;return end
   if (o.scan_pause or 0)>0 then o.scan_pause=o.scan_pause-dt;return end
   candidate(o,p);return
  end
@@ -805,11 +1253,15 @@ local function advance(dt)
   local p=player(false)
   local reason=settling(o,p,dt) and "Waiting for the area to load" or proximity(o,p)
   if reason then cleanup(o);o.phase="assigned";blocked(o,reason,0.75);changed();return end
-  if o.age>20 then fail("Loading timed out. Retry at no extra charge.",false);return end
+  if o.age>20 then attempt_failed(o,"Loading timed out",true);return end
   if N("STREAMING::HAS_MODEL_LOADED",o.v.hash)~=true then return end
   log("TRACE | PRE-SPAWN AREA BEGIN | "..o.site.id)
   local free=clear_area(o.point,radius(o.v));log("TRACE | PRE-SPAWN AREA END | "..tostring(free))
-  if not free then cleanup(o);o.phase="assigned";blocked(o,"Pickup point occupied");changed();return end
+  if not free then
+   -- Taken while the vehicle was loading: keep it loaded and try the next place.
+   if zone.usable(o.site) then o.phase="assigned";o.age=0;zone.start(o);changed() else attempt_failed(o,"Pickup point occupied") end
+   return
+  end
   local q=o.point;o.mode=creation_mode()
   if not o.mode then fail("Creation unavailable. Retry at no extra charge.",false);return end
   o.phase="pending";o.age=0;o.message="Creating vehicle."
@@ -823,11 +1275,11 @@ local function advance(dt)
     if not persist(o) then cleanup(o) end
     return
    end
-   if r==0 or r==-1 then fail("Creation refused. Retry at no extra charge.",false) elseif r~=1 then fail("Creation uncertain. Do not pay again.",true) end
+   if r==0 or r==-1 then attempt_failed(o,"Creation refused",true) elseif r~=1 then fail("Creation uncertain. Do not pay again.",true) end
   else
    log("TRACE | TRACKED SPAWN BEGIN | "..o.v.id.." | "..o.site.id)
    local req=N("VISE::_CREATE_VEHICLE_TRACKED",o.v.hash,q.x,q.y,q.z,q.heading)
-   if type(req)~="number" or req<0 then fail("Creation uncertain.",true) elseif req==0 then fail("Creation refused. Retry at no extra charge.",false) else o.req=req;log("CREATION | "..req) end
+   if type(req)~="number" or req<0 then fail("Creation uncertain.",true) elseif req==0 then attempt_failed(o,"Creation refused",true) else o.req=req;log("CREATION | "..req) end
   end
   return
  end
@@ -840,7 +1292,7 @@ local function advance(dt)
  else
   local state,h=N("VISE::_CREATE_RESULT",o.req)
   if state==2 then delivered(o,h)
-  elseif state==3 then fail("Creation failed. Retry at no extra charge.",false)
+  elseif state==3 then attempt_failed(o,"Creation failed",true)
   elseif state~=1 or o.age>30 then fail("Creation uncertain. Do not pay again.",true) end
  end
 end
@@ -851,9 +1303,38 @@ vise.events.on("phone_kit.call",function(c)
  local method=c.fn:match("^cia%.services%.(%w+)$");if not methods[method] then return end
  if queued then answer(c,snapshot("Service busy.","busy")) else queued={id=c.id,method=method,args=c.args} end
 end)
+-- Phone Kit shows a dark screen until its web page is loaded. As soon as our app
+-- opens, hand it a still picture of the opening screen, the same way its web host
+-- hands it pages. The page then takes over. If Phone Kit ever changes this, the
+-- picture is ignored and the app opens as before.
+local APP_FRAME="phone_kit/apps/cia-services/splash.jpg"
+local host_seq,frame_due,app_opened=0,false,nil
+vise.events.on("phone_kit.host",function(m)
+ if type(m)~="table" then return end
+ if m.t=="gone" then host_seq=0
+ elseif m.t=="frame" and finite(m.seq) and m.seq%1==0 then host_seq=m.seq end
+end)
+vise.events.on("phone_kit.to_host",function(m)
+ if type(m)~="table" then return end
+ if m.t=="open" then frame_due=m.app==APP;app_opened=frame_due and 0 or nil
+ elseif m.t=="close" then frame_due=false;app_opened=nil end
+end)
+local function first_frame(dt)
+ if app_opened then app_opened=app_opened+dt end
+ if not frame_due then return end
+ frame_due=false
+ -- +1.5 also skips the next web frame: it is the empty page before ours loads.
+ local ok,why=pcall(vise.events.emit,"phone_kit.host",{t="frame",path=APP_FRAME,seq=host_seq+1.5})
+ if not ok then log("OPENING PICTURE FAILED | "..tostring(why)) end
+end
 local function request(c)
  local a=type(c.args)=="table" and c.args or {}
- if c.method=="status" then return snapshot() end
+ if c.method=="status" then
+  local r=snapshot()
+  -- First answer to a page: how long the still picture has been up already.
+  if app_opened then r.openedFor=app_opened;log(string.format("APP PAGE LOADED | %.2f s after opening",app_opened));app_opened=nil end
+  return r
+ end
  if c.method=="rent" then return rent(a[1],a[2],a[3]) end
  if c.method=="endrental" then return end_current_rental(a[1],a[2]) end
  if c.method=="return" then return snapshot("Legacy return disabled. Use End rental in the updated app.","error") end
@@ -910,16 +1391,29 @@ local function request(c)
 end
 local elapsed,map_elapsed,last_remaining=0,0,-1
 local gate,clock_elapsed,restore_elapsed=0,0,1
-local active_poll={relocating=0.5,paying=0.25,paid=0.25,assigned=0.5,loading=0.25,pending=0.25,active=2}
+local active_poll={relocating=0.5,paying=0.25,paid=0.25,assigned=0.25,loading=0.25,pending=0.25,active=2}
 local startup_reported=false
 local stale_tries=0
+-- Read only. Tells a phone that no longer opens from an app that no longer answers.
+local phone_was=nil
+local function trace_phone()
+ local phone=type(vise.gameui)=="table" and vise.gameui.phone
+ if type(phone)~="table" or type(phone.is_open)~="function" then return end
+ local ok,open=pcall(phone.is_open)
+ if ok and type(open)=="boolean" and open~=phone_was then phone_was=open;log("PHONE | "..(open and "open" or "closed")) end
+end
 vise.on_tick(function(dt)
  dt=math.max(0,math.min(2,tonumber(dt) or 0))
+ first_frame(dt)
  gate=gate+dt
- if not queued and gate<0.25 then return end
+ -- Short steps, close together, only while a free place is being searched.
+ local searching=order and order.phase=="assigned" and order.probe=="zone"
+ if not queued and gate<(searching and 0.05 or 0.25) then return end
  dt=gate;gate=0;remaining=math.max(0,remaining-dt)
  restore_elapsed=restore_elapsed+dt
  if not storage_read and restore_elapsed>=1 then restore_elapsed=0;restore() end
+ trace_phone()
+ if not zone.measured then zone.measure() end
  if not startup_reported and storage_read and vise.native.available() then
   startup_reported=true
   local ok,reason,mode=readiness()
@@ -959,7 +1453,7 @@ vise.on_tick(function(dt)
    end
   end
  end
- local interval=order and not storage_locked and (order.phase=="active" and order.tracker_stage and 0.25 or active_poll[order.phase])
+ local interval=order and not storage_locked and (order.phase=="active" and order.tracker_stage and 0.25 or searching and 0.05 or active_poll[order.phase])
  if interval then
   elapsed=elapsed+dt
   if elapsed>=interval and not map_work and not rpc_work then
@@ -994,4 +1488,4 @@ if type(vise.on_unload)=="function" then vise.on_unload(function(reason)
  if order then cleanup(order) end
  remove_delivery_marker()
 end) end
-log("CIA "..RELEASE.." | rental prices 5000/4000/3000/2000 | 300s | 16 outdoor pickup points / "..#sites.." | fleet 180m | automatic assignment | map profile="..(MAP_ENABLED and "standard-native" or "off").." (manual player GPS only; native waypoint calls disabled; custom sprites/styles disabled; session rentals) | latest rental only; previous vehicles remain | no forced entity deletion | no forced collision | GameUI="..tostring(ui_ok))
+log("CIA "..RELEASE.." | rental prices 5000/4000/3000/2000 | 300s | 16 outdoor pickup points / "..#sites.." | fleet 180m | automatic assignment | map profile="..(LOGO_PIN and "logo" or MAP_ENABLED and "standard-native" or "off").." (manual player GPS only; native waypoint calls disabled; custom style on the pin only; session rentals) | latest rental only; previous vehicles remain | no forced entity deletion | no forced collision | GameUI="..tostring(ui_ok))

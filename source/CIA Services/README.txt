@@ -1,4 +1,4 @@
-CIA SERVICES — 1.0.0-rc18
+CIA SERVICES — 1.0.0-rc28
 Unofficial single-player vehicle rental mod for GTA VI on VODKA
 (Français plus bas)
 
@@ -29,7 +29,9 @@ Buzzard        EUR 3,000      Nimbus   EUR 2,000
 - The fee is taken once from your in-game BuckMe balance.
 - Go to the pickup shown by the map pin. The vehicle is delivered when you
   are about 150-180 m away and the area is clear.
-- Pickup occupied? Change pickup (free) picks another point.
+- Pickup occupied? The vehicle is delivered at a free place nearby and the pin
+  moves with it. If the whole zone is full, after two attempts it moves to another point,
+  for free. A message says which one. Change pickup (free) does it at once.
 - Next rental after 5 minutes. Earlier vehicles stay in the world; only the
   latest one is tracked. End rental stops tracking, without refund.
 - Rentals end when you close the game. The 5-minute wait is kept.

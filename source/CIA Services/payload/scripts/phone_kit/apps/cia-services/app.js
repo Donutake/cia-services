@@ -17,13 +17,19 @@ const left=()=>Math.max(0,Math.ceil((cooldownEnd-Date.now())/1000));
 const timeText=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 const clockPending=()=>left()===0&&Number(status?.cooldown)>0;
 let locationHint=null;
+// Opening screen. The rental status loads behind it, so it adds no other wait.
+let splash=document.getElementById('splash');
+const endSplash=()=>{const n=splash;if(!n)return;splash=null;n.className='leaving';setTimeout(()=>n.remove(),200)};
+if(splash)setTimeout(endSplash,1500);
+// A still picture of this screen was up while the page loaded: count that time too.
+function shortenSplash(seconds){if(splash&&seconds>0)setTimeout(endSplash,Math.max(400,1500-seconds*1000))}
 let nav={page:'home'},status=null,bank=null,busy=false,error='',currentKey='',pendingEvent=null,rev=-1,raw=false,orderSig='',orderBody=null,payTimer=0,requestUncertain=false;
 const explicitRaw=phone&&typeof phone.on==='function'&&(('raw' in phone)||/^0\.(?:[3-9]|[1-9]\d)\.|^[1-9]\d*\./.test(String(phone.version||'')));
 if(explicitRaw){try{phone.raw=true;raw=phone.raw===true}catch(_){}}
-function trace(s){try{if(phone&&phone.log)phone.log('[CIA RC18] '+s)}catch(_){}}
+function trace(s){try{if(phone&&phone.log)phone.log('[CIA RC28] '+s)}catch(_){}}
 function button(key,label,fn,cls='action'){
  const n=el('button',label,cls);n.type='button';n.dataset.key=key;
- n.onclick=()=>{if(busy||n.disabled)return;currentKey=key;fn()};
+ n.onclick=()=>{if(splash||busy||n.disabled)return;currentKey=key;fn()};
  if(raw)n.tabIndex=-1;
  return n
 }
@@ -248,6 +254,7 @@ function renderOrder(force=false){
 function confirmSignature(){return JSON.stringify([status?.order?.id,status?.order?.phase,status?.canOrder,status?.locked,!!status,Number(status?.cooldown)>0,bank])}
 function accept(r,force=false){
  if(!r||typeof r.state!=='string')return;
+ if(r.openedFor)shortenSplash(r.openedFor);
  if(Number.isFinite(r.revision)&&r.revision<rev)return;
  if(Number.isFinite(r.revision))rev=r.revision;
  if(locationHint&&(!r.order||locationHint.id!==r.order.id||locationHint.phase!==r.order.phase||locationHint.site!==r.order.site||r.order.onboard))locationHint=null;
@@ -304,7 +311,7 @@ if(phone&&typeof phone.on==='function'){
  phone.on('cia_services_status',r=>{if(busy)pendingEvent=r;else accept(r)});
  if(raw)phone.on('pad',(key,repeat)=>{
   if(key==='b'&&!repeat){if(!back()&&typeof phone.close==='function')phone.close();return}
-  if(busy)return;
+  if(splash||busy)return;
   if(['up','down','left','right'].includes(key))move(key);
   else if(key==='a'&&!repeat){const n=selected();if(n)n.click()}
  });

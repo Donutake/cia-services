@@ -4,7 +4,7 @@ It covers the code and text of this repository.
 
 It does not cover:
 
-- the images in `photos/`, `icon.png` and `agency.png`;
+- the images in `photos/`, `icon.png`, `agency.png` and `splash.jpg`;
 - the names, vehicles and trademarks of Grand Theft Auto, which belong to Rockstar Games and Take-Two Interactive;
 - the name, initials and seal of the Central Intelligence Agency.
 

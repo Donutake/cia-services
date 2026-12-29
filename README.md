@@ -10,8 +10,10 @@
 ## What it does
 
 - Seven vehicles, paid once from your BuckMe balance.
-- Delivery to one of 16 outdoor pickup points, with a map pin you can hide.
-- Free pickup change when the point is occupied.
+- 16 outdoor pickup points, with a CIA pin on the map, the minimap and the list of the big map.
+- If the place is taken, the mod looks for a free one nearby. After two failed attempts, it moves the pickup to another point for free.
+- Planes are delivered at four points only: 01, 06, 14 and 16.
+- A message on screen tells you when the vehicle is ready and how far it is.
 - Rent again after 5 minutes: earlier vehicles stay in the world.
 
 | Vehicle | Price |
@@ -57,7 +59,7 @@ Reports are saved in `%LOCALAPPDATA%\CIA Services\Crash Reports`. Nothing is eve
 
 | | Tested in game | Tested outside the game |
 | --- | --- | --- |
-| VISE 0.9.9 | RC15 works; RC18 not yet tested | Pass |
+| VISE 0.9.9 | RC28 works in the author's test. RC17 sometimes crashed when a destination was set on the map pin; the pin has changed since, but the cause is not proven | Pass |
 | VISE 1.2.0 | Not yet tested | Pass |
 
 Tests outside the game run the mod in VISE's own Luau engine with a simulated game. They do not prove that it is stable in game.
