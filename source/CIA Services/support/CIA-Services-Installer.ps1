@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference='Stop'
 $Root=Split-Path -Parent $PSScriptRoot
 $Payload=Join-Path $Root 'payload'
-$Version='1.0.0-rc28'
+$Version='1.0.0'
 $ViseUrl='https://github.com/letilav0/VISE/releases'
 $PhoneKitUrl='https://github.com/dazacode/phone-kit/releases'
 $Owned=@(
@@ -766,7 +766,7 @@ function New-CrashReport([string[]]$evidence,[string]$description) {
  if(Test-Path -LiteralPath $vise -PathType Leaf){
   $viseTime=(Get-Item -LiteralPath $vise).LastWriteTimeUtc
   $report+=("Log UTC write time: "+(Get-Item -LiteralPath $vise).LastWriteTimeUtc.ToString('o'))
-  $report+=@(Read-ReportTail $vise 20000 | Select-String 'CIA_SERVICES|CIA RC[0-9]+|LEONIDA_SPECIAL|Luau reload rejected|require\(\) package modules|\[ERROR\]|\[phone-kit\]|faulted|Luau heap' | Select-Object -Last 240 | ForEach-Object {$_.Line})
+  $report+=@(Read-ReportTail $vise 20000 | Select-String 'CIA_SERVICES|CIA (?:RC[0-9]+|[0-9]+\.[0-9]+\.[0-9]+)|LEONIDA_SPECIAL|Luau reload rejected|require\(\) package modules|\[ERROR\]|\[phone-kit\]|faulted|Luau heap' | Select-Object -Last 240 | ForEach-Object {$_.Line})
  }else{$report+='vise.log not found'}
  $report+='--- VODKA: recent launcher crash / performance lines ---'
  $logs=@(Get-LauncherLogs)

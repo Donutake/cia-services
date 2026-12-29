@@ -1,4 +1,4 @@
--- CIA Services | CIA Services 1.0.0-rc28 | mode solo.
+-- CIA Services | CIA Services 1.0.0 | mode solo.
 local MODELS={
     ["buzzard"]={id="buzzard",name="Bottcher Buzzard",hash="0x964E35F77D2E6F77",kind="heli",pilot=true}, -- vise-validate: model-hash
     ["shamal"]={id="shamal",name="Buckingham Shamal",hash="0xA12D0ADFB58E0BC1",kind="jet",pilot=true}, -- vise-validate: model-hash
@@ -12,7 +12,7 @@ local APP="cia-services"
 local function log(s) vise.log("[CIA_SERVICES] "..tostring(s)) end
 local ui_ok,UI=pcall(require,"game_ui")
 local CONTACT="CIA Services"
-local RELEASE="1.0.0-rc28"
+local RELEASE="1.0.0"
 local PRICES={rhino=5000,lazer=4000,buzzard=3000,apc=2000,shamal=2000,nimbus=2000,dodo=2000}
 local function price(v) return PRICES[v.id] end
 local JOURNAL="vip_delivery_purchase_v7"

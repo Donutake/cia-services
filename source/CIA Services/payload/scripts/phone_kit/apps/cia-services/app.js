@@ -26,7 +26,7 @@ function shortenSplash(seconds){if(splash&&seconds>0)setTimeout(endSplash,Math.m
 let nav={page:'home'},status=null,bank=null,busy=false,error='',currentKey='',pendingEvent=null,rev=-1,raw=false,orderSig='',orderBody=null,payTimer=0,requestUncertain=false;
 const explicitRaw=phone&&typeof phone.on==='function'&&(('raw' in phone)||/^0\.(?:[3-9]|[1-9]\d)\.|^[1-9]\d*\./.test(String(phone.version||'')));
 if(explicitRaw){try{phone.raw=true;raw=phone.raw===true}catch(_){}}
-function trace(s){try{if(phone&&phone.log)phone.log('[CIA RC28] '+s)}catch(_){}}
+function trace(s){try{if(phone&&phone.log)phone.log('[CIA 1.0.0] '+s)}catch(_){}}
 function button(key,label,fn,cls='action'){
  const n=el('button',label,cls);n.type='button';n.dataset.key=key;
  n.onclick=()=>{if(splash||busy||n.disabled)return;currentKey=key;fn()};

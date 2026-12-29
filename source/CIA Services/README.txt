@@ -1,4 +1,4 @@
-CIA SERVICES — 1.0.0-rc28
+CIA SERVICES — 1.0.0
 Unofficial single-player vehicle rental mod for GTA VI on VODKA
 (Français plus bas)
 

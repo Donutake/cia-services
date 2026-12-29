@@ -59,7 +59,7 @@ Reports are saved in `%LOCALAPPDATA%\CIA Services\Crash Reports`. Nothing is eve
 
 | | Tested in game | Tested outside the game |
 | --- | --- | --- |
-| VISE 0.9.9 | RC28 works in the author's test. RC17 sometimes crashed when a destination was set on the map pin; the pin has changed since, but the cause is not proven | Pass |
+| VISE 0.9.9 | Works in the author's test (RC28, same mod code as 1.0.0). An earlier build sometimes crashed when a destination was set on the map pin; the pin has changed since, but the cause is not proven | Pass |
 | VISE 1.2.0 | Not yet tested | Pass |
 
 Tests outside the game run the mod in VISE's own Luau engine with a simulated game. They do not prove that it is stable in game.

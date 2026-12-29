@@ -1,10 +1,10 @@
 {
-  "release": "1.0.0-rc28",
+  "release": "1.0.0",
   "files": [
     {
       "path": "scripts/cia_services.luau",
-      "sha256": "6B6142CBA19C975C24331A513BB20A4D9A034EA73DD464C178704F34F0134DA0",
-      "bytes": 78371
+      "sha256": "2FCF9573CD77F5B4871969C6B6E7E868D8431DE01E47FB5DE3041A9D7B480BC9",
+      "bytes": 78361
     },
     {
       "path": "scripts/lib/cia_services_map_profile.luau",
@@ -13,8 +13,8 @@
     },
     {
       "path": "scripts/lib/cia_services_sites.luau",
-      "sha256": "67C11390AB554DE6FD7D863C3FE596FE77B9628260D8E7C5B6AED3223F4E7827",
-      "bytes": 4272
+      "sha256": "88C4E3884940DFA7DF81AFBE357E6685F587BABF4996068E02C3C627FE134B3E",
+      "bytes": 4277
     },
     {
       "path": "scripts/media/cia_services/agency.png",
@@ -23,8 +23,8 @@
     },
     {
       "path": "scripts/phone_kit/apps/cia-services/app.js",
-      "sha256": "3D84DD96D92D5AE67BBA392F34A4E9D55675DC2A54D39DF675701FE829E313D2",
-      "bytes": 20945
+      "sha256": "95CF93ECE9D927C9969BD8F8A3EF48712CD61727768E95457EA9D9FE694EF827",
+      "bytes": 20946
     },
     {
       "path": "scripts/phone_kit/apps/cia-services/app.json",

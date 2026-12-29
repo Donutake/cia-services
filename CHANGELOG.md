@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0 (2026-12-29)
+
+First official release. Same mod code as rc28; only the version labels and the crash report filter changed.
+
+Known issue: earlier builds sometimes crashed when a destination was set on the map pin. The pin has changed since and the crash was not seen again in the author's test, but the cause is not proven.
+
 ## 1.0.0-rc28
 
 - Planes are delivered at points 01, 06, 14 and 16.

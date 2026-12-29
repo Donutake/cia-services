@@ -1,4 +1,4 @@
--- CIA RC4 | 19 positions relevees par DAN en jeu avec F12.
+-- CIA RC4 | 19 positions relevees par Donutake en jeu avec F12.
 -- z = SOL + 0.500 (garde au sol constante pour la creation).
 -- Le repere de retrait et la creation utilisent le meme XYZ. Aucun decalage XY.
 -- Points 07, 13 et 19 conserves mais exclus par le service RC3 (interieurs).
