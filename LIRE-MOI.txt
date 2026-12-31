@@ -1,0 +1,17 @@
+CIA SERVICES 1.2.0   /   DOSSIER DU MAINTENEUR
+
+À donner aux joueurs : uniquement le ZIP du sous-dossier GitHub.
+Ne publie pas ce dossier complet comme téléchargement joueur.
+
+1. Compare les fichiers décompressés de CIA-Services-1.2.0-source.zip avec la branche de travail. Préserve les changements des autres contributeurs et les fichiers cachés. Fusionne les sources et valide le commit après les tests GitHub Actions. Ne crée pas le tag sur une ancienne branche.
+2. Sur Windows, teste le ZIP joueur sur une installation vierge et en mise à jour. Sous VISE 0.9.9, vérifie les quatre services, le débit unique, la fermeture du téléphone, le reçu doré du FF-SR, le silencieux après changement d’arme et le parachute en vol. Teste le rapport local avec le choix 3. VISE 1.2.0 reste à confirmer en jeu.
+3. Vérifie les droits sur les visuels et crédits dans NOTICE.md. Les images et l’emblème ne sont pas couverts par la licence du code. Préfère un emblème original en cas de doute.
+4. Extrais le kit puis ouvre PREPARER.cmd. Le script contrôle le ZIP, propose la copie des notes et interroge GitHub en lecture seule. Il ne voit pas les brouillons privés. Vérifie tes brouillons avant de publier.
+5. Pour le faire manuellement, ouvre https://github.com/Donutake/cia-services/releases/new
+   Choisis le tag v1.2.0 sur le commit testé ou vérifie sa cible s’il existe. Ne déplace pas un tag déjà publié. Si 1.2.0 est déjà publique avec d’autres fichiers, incrémente la version et reconstruis le paquet.
+   Titre conseillé — CIA Services 1.2.0
+   Colle le texte de GitHub.md puis joins CIA-Services-1.2.0.zip et SHA256SUMS.txt depuis le dossier GitHub. Conserve le ZIP intact. Enregistre un brouillon jusqu’à la fin des tests.
+6. Pour activer la détection de mise à jour, publie la version stable comme Latest, sans Pre-release. Si une version plus récente existe, ne la rétrograde pas. Vérifie que le tag, le nom exact et le digest SHA-256 de l’archive concordent avec https://api.github.com/repos/Donutake/cia-services/releases/latest
+7. Sur les autres sites, utilise Sites-FR.md ou Sites-EN.md, les visuels du dossier medias et exactement le même ZIP joueur. Ne distribue pas VISE et Phone Kit dans le ZIP.
+
+Contrôles locaux — le paquet a été comparé aux sources et les simulations ont réussi. L’installateur Windows et le jeu n’ont pas été exécutés lors de cette préparation. Le contrôle GitHub est facultatif. En cas de panne, suis l’étape 5.
